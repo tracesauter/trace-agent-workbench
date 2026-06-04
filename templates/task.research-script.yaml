@@ -1,0 +1,49 @@
+id: __ID__
+title: __TITLE__
+mode: research-script
+status: draft
+created: __DATE__
+
+goal: >
+  TODO: describe the analytical or math/software change in one paragraph.
+
+current_state: >
+  TODO: describe the existing script/workflow and what works today.
+
+desired_shape:
+  keep_as_script: true
+  max_total_loc: 300
+  max_changed_files: 1
+  max_new_files: 0
+
+allowed_files:
+  - TODO.py
+
+forbidden:
+  - argparse
+  - click
+  - typer
+  - pydantic
+  - hydra
+  - package scaffolding
+  - service layer
+  - repository pattern
+  - plugin architecture
+  - tests directory
+  - new dependency
+
+required_checks:
+  - TODO: smoke run on small example
+  - TODO: edge case or invariant check
+
+stop_conditions:
+  - more than allowed files seem necessary
+  - a new dependency seems necessary
+  - the math/specification is ambiguous
+  - total script size would exceed desired_shape.max_total_loc
+
+expected_final_response:
+  - summarize behavior change
+  - list files changed
+  - list checks run
+  - identify any constraint violations

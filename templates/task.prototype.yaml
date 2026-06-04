@@ -1,0 +1,42 @@
+id: __ID__
+title: __TITLE__
+mode: prototype
+status: draft
+created: __DATE__
+
+goal: >
+  TODO: describe the question this throwaway code should answer in one paragraph.
+
+current_state: >
+  TODO: describe what exists today and why a quick prototype is the right next step.
+
+desired_shape:
+  keep_as_script: true
+  max_total_loc: 150
+  max_changed_files: 1
+  max_new_files: 1
+
+allowed_files:
+  - TODO.py
+
+forbidden:
+  - durable abstractions
+  - generalized framework
+  - production scaffolding
+  - persistence layer
+  - pydantic
+  - hydra
+  - new dependency
+
+required_checks:
+  - TODO: one command that runs the prototype and prints the answer
+
+stop_conditions:
+  - the prototype starts turning into durable code
+  - a new dependency seems necessary
+  - the question is ambiguous and needs human clarification
+
+expected_final_response:
+  - state the answer the prototype produced
+  - list files changed
+  - say whether this should be deleted or absorbed into durable code

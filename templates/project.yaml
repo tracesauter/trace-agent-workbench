@@ -1,0 +1,24 @@
+project:
+  kind: data-science
+  owner_goal: Keep agent-assisted work compact, reviewable, and understandable.
+  default_mode: research-script
+
+commands:
+  run: TODO
+  test: TODO
+  lint: TODO
+
+paths:
+  experiments: []
+  source: []
+  tests: []
+  protected: []
+
+agent_policy:
+  ask_before_new_dependency: true
+  ask_before_new_files: true
+  ask_before_broad_refactor: true
+  prefer_small_diffs: true
+  # When true, the auto-audit Stop hook blocks the agent on hard bloat violations.
+  # Set false for advisory-only (the hook prints the verdict but never blocks).
+  block_on_bloat: true

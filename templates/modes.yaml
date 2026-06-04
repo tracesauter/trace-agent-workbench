@@ -1,0 +1,88 @@
+modes:
+  research-script:
+    description: Compact analytical or mathematical code for one-person use, experiments, and data science workflows.
+    priority:
+      - correctness
+      - human cognitive ownership
+      - compactness
+      - reproducibility
+      - easy manual editing
+    prefer:
+      - one primary script
+      - simple functions
+      - one Config dataclass or constants block
+      - explicit assumptions near the top
+      - sanity checks and invariants
+      - smoke run with small data
+    forbid_by_default:
+      - argparse
+      - click
+      - typer
+      - pydantic
+      - hydra
+      - package scaffolding
+      - service layers
+      - plugin architecture
+      - new dependencies
+      - splitting into many files
+      - tests directory unless explicitly requested
+    stop_if:
+      - more files are needed than the task allows
+      - a new dependency seems necessary
+      - the math/specification is ambiguous
+      - the code shape contract seems wrong
+
+  prototype:
+    description: Throwaway code used to answer a question quickly.
+    priority:
+      - speed
+      - clarity of result
+      - easy deletion
+    prefer:
+      - one command to run
+      - obvious input/output
+      - labels saying prototype/throwaway
+    forbid_by_default:
+      - durable abstractions
+      - generalized frameworks
+      - production scaffolding
+      - persistence unless explicitly requested
+
+  production:
+    description: Durable app/library/service code intended to be maintained.
+    priority:
+      - correctness
+      - maintainability
+      - tests for changed behavior
+      - consistency with existing architecture
+      - narrow reviewable diffs
+    require:
+      - acceptance criteria
+      - files-to-touch plan
+      - test/check command
+      - explicit approval before large refactors
+    forbid_by_default:
+      - broad refactors unrelated to task
+      - new dependencies without justification
+      - speculative abstractions
+      - changing public behavior without tests or approval
+
+  comprehension:
+    description: Understand a repo without modifying source code.
+    priority:
+      - accurate mental model
+      - entry points
+      - data/control flow
+      - glossary
+      - learning path
+    forbid_by_default:
+      - source code edits
+      - formatting changes
+      - dependency installation without approval
+    outputs:
+      - codebase map
+      - read-this-first list
+      - entry points
+      - data/control flow
+      - risk map
+      - questions for the human

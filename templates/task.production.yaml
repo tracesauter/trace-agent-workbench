@@ -1,0 +1,41 @@
+id: __ID__
+title: __TITLE__
+mode: production
+status: draft
+created: __DATE__
+
+goal: >
+  TODO: describe the durable feature/fix.
+
+acceptance_criteria:
+  - TODO
+
+allowed_files: []
+forbidden:
+  - broad unrelated refactor
+  - new dependency without approval
+  - changing public behavior without tests
+
+implementation_plan:
+  files_to_touch:
+    - TODO
+  design_notes:
+    - TODO
+  edge_cases:
+    - TODO
+
+required_checks:
+  - TODO: test command
+  - TODO: lint/typecheck/build command
+
+stop_conditions:
+  - acceptance criteria are ambiguous
+  - unexpected architecture change is needed
+  - new dependency seems necessary
+  - files outside the plan must be touched
+
+expected_final_response:
+  - summarize behavior change
+  - list files changed
+  - list checks run
+  - identify risks and follow-ups

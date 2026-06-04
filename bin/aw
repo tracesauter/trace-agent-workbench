@@ -1,0 +1,491 @@
+#!/usr/bin/env python3
+"""Agent Workbench CLI.
+
+A deliberately small helper that creates repo-local agent control files,
+structured task specs, context packs, and bloat audits.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[1]
+TEMPLATES = ROOT / "templates"
+SKILLS = ROOT / "skills"
+SCRIPTS = ROOT / "scripts"
+
+
+def slugify(text: str) -> str:
+    slug = re.sub(r"[^a-zA-Z0-9]+", "-", text.strip().lower()).strip("-")
+    return slug or "task"
+
+
+def ensure_dir(path: Path) -> None:
+    path.mkdir(parents=True, exist_ok=True)
+
+
+def write_if_missing(path: Path, content: str, force: bool = False) -> bool:
+    ensure_dir(path.parent)
+    if path.exists() and not force:
+        return False
+    path.write_text(content, encoding="utf-8")
+    return True
+
+
+def copy_tree(src: Path, dst: Path, force: bool = False) -> None:
+    if dst.exists() and force:
+        shutil.rmtree(dst)
+    if not dst.exists():
+        shutil.copytree(src, dst)
+
+
+def template_text(name: str) -> str:
+    return (TEMPLATES / name).read_text(encoding="utf-8")
+
+
+def detect_shell_config() -> Path:
+    shell = os.environ.get("SHELL", "")
+    home = Path.home()
+    if shell.endswith("zsh"):
+        return home / ".zshrc"
+    if shell.endswith("bash"):
+        return home / ".bashrc"
+    return home / ".profile"
+
+
+def active_task_file(repo: Path) -> Path:
+    return repo / ".agent-workbench" / "ACTIVE_TASK"
+
+
+def set_active_task(repo: Path, task_id: str) -> None:
+    path = active_task_file(repo)
+    ensure_dir(path.parent)
+    path.write_text(task_id + "\n", encoding="utf-8")
+
+
+def get_active_task(repo: Path) -> str | None:
+    path = active_task_file(repo)
+    if not path.exists():
+        return None
+    value = path.read_text(encoding="utf-8").strip()
+    return value or None
+
+
+def ensure_stop_hook(path: Path, command: str) -> bool:
+    """Add a Stop hook running `command` to a Claude Code / Codex JSON config.
+
+    Idempotent and merge-safe: never clobbers existing settings, and does not add
+    a second entry if our hook is already present. Returns True if it wrote.
+    """
+    data: dict[str, Any] = {}
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except Exception:
+            print(f"  ! {path} exists but is not valid JSON; add the Stop hook manually.", file=sys.stderr)
+            return False
+    if not isinstance(data, dict):
+        return False
+    if "aw_hook.py" in json.dumps(data):
+        return False
+    hooks = data.setdefault("hooks", {})
+    if not isinstance(hooks, dict):
+        return False
+    stop = hooks.setdefault("Stop", [])
+    if not isinstance(stop, list):
+        return False
+    stop.append({"hooks": [{"type": "command", "command": command}]})
+    ensure_dir(path.parent)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return True
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    print(f"aw script: {Path(__file__).resolve()}")
+    print(f"starter root: {ROOT}")
+    print(f"cwd: {Path.cwd()}")
+    print(f"PATH contains ~/.local/bin: {str(Path.home() / '.local/bin') in os.environ.get('PATH', '')}")
+    print("git available:", shutil.which("git") or "NO")
+    print("python:", sys.executable)
+    return 0
+
+
+def cmd_link(args: argparse.Namespace) -> int:
+    target_dir = Path.home() / ".local" / "bin"
+    ensure_dir(target_dir)
+    link = target_dir / "aw"
+    if link.exists() or link.is_symlink():
+        link.unlink()
+    link.symlink_to(Path(__file__).resolve())
+    print(f"Linked {link} -> {Path(__file__).resolve()}")
+    if str(target_dir) not in os.environ.get("PATH", ""):
+        shell_config = detect_shell_config()
+        print(f"Add this to {shell_config} if needed:")
+        print('export PATH="$HOME/.local/bin:$PATH"')
+    return 0
+
+
+def cmd_init(args: argparse.Namespace) -> int:
+    repo = Path.cwd()
+    aw_dir = repo / ".agent-workbench"
+    created: list[str] = []
+    skipped: list[str] = []
+
+    dirs = [
+        aw_dir / "tasks",
+        aw_dir / "context_packs",
+        aw_dir / "audits",
+        aw_dir / "maps",
+        aw_dir / "reports",
+        aw_dir / "scratch",
+        aw_dir / "scripts",
+        repo / "docs" / "adr",
+        repo / ".claude" / "skills",
+        repo / ".agents" / "skills",
+    ]
+    for d in dirs:
+        ensure_dir(d)
+
+    project = template_text("project.yaml").replace("kind: data-science", f"kind: {args.kind}")
+    if write_if_missing(repo / "AGENTS.md", template_text("AGENTS.md"), args.force):
+        created.append("AGENTS.md")
+    else:
+        skipped.append("AGENTS.md")
+
+    if write_if_missing(repo / "CLAUDE.md", template_text("CLAUDE.md"), args.force):
+        created.append("CLAUDE.md")
+    else:
+        skipped.append("CLAUDE.md")
+
+    if write_if_missing(repo / "CONTEXT.md", template_text("CONTEXT.md"), args.force):
+        created.append("CONTEXT.md")
+    else:
+        skipped.append("CONTEXT.md")
+
+    if write_if_missing(aw_dir / "project.yaml", project, args.force):
+        created.append(".agent-workbench/project.yaml")
+    else:
+        skipped.append(".agent-workbench/project.yaml")
+
+    if write_if_missing(aw_dir / "modes.yaml", template_text("modes.yaml"), args.force):
+        created.append(".agent-workbench/modes.yaml")
+    else:
+        skipped.append(".agent-workbench/modes.yaml")
+
+    gitignore = """# Generated workbench artifacts. Commit selectively if useful.\n/context_packs/\n/audits/\n/maps/\n/reports/\n/scratch/\n/ACTIVE_TASK\n"""
+    if write_if_missing(aw_dir / ".gitignore", gitignore, args.force):
+        created.append(".agent-workbench/.gitignore")
+
+    for script_name in ("check_bloat.py", "aw_hook.py"):
+        shutil.copy2(SCRIPTS / script_name, aw_dir / "scripts" / script_name)
+        os.chmod(aw_dir / "scripts" / script_name, 0o755)
+        created.append(f".agent-workbench/scripts/{script_name}")
+
+    for skill_dir in SKILLS.iterdir():
+        if not skill_dir.is_dir():
+            continue
+        copy_tree(skill_dir, repo / ".claude" / "skills" / skill_dir.name, args.force)
+        copy_tree(skill_dir, repo / ".agents" / "skills" / skill_dir.name, args.force)
+
+    # Auto-audit hook for both agents. The hook only acts when a task is active and
+    # the tree is dirty (see aw_hook.py); it never blocks twice in a row.
+    claude_cmd = 'python3 "$CLAUDE_PROJECT_DIR/.agent-workbench/scripts/aw_hook.py"'
+    codex_cmd = "python3 .agent-workbench/scripts/aw_hook.py"
+    if ensure_stop_hook(repo / ".claude" / "settings.json", claude_cmd):
+        created.append(".claude/settings.json (Stop hook)")
+    if ensure_stop_hook(repo / ".codex" / "hooks.json", codex_cmd):
+        created.append(".codex/hooks.json (Stop hook)")
+
+    print("Agent Workbench initialized.")
+    if created:
+        print("\nCreated/updated:")
+        for item in created:
+            print(f"  - {item}")
+    if skipped:
+        print("\nSkipped existing files (use --force to overwrite):")
+        for item in skipped:
+            print(f"  - {item}")
+    print("\nRecommended baseline step:")
+    print("  git add AGENTS.md CLAUDE.md CONTEXT.md .agent-workbench .claude .agents .codex docs/adr")
+    print("  git commit -m \"Add Agent Workbench scaffold\"")
+    print("\nNext:")
+    print("  aw task new --mode research-script --title \"Your task title\"")
+    return 0
+
+
+def task_template_for_mode(mode: str) -> str:
+    templates = {
+        "production": "task.production.yaml",
+        "prototype": "task.prototype.yaml",
+        "comprehension": "task.comprehension.yaml",
+        "research-script": "task.research-script.yaml",
+    }
+    return template_text(templates.get(mode, "task.research-script.yaml"))
+
+
+def cmd_task_new(args: argparse.Namespace) -> int:
+    repo = Path.cwd()
+    tasks_dir = repo / ".agent-workbench" / "tasks"
+    ensure_dir(tasks_dir)
+    today = date.today().isoformat()
+    task_id = f"{today}-{slugify(args.title)}"
+    task_path = tasks_dir / f"{task_id}.yaml"
+    content = (
+        task_template_for_mode(args.mode)
+        .replace("__ID__", task_id)
+        .replace("__TITLE__", args.title)
+        .replace("__DATE__", today)
+    )
+    if task_path.exists() and not args.force:
+        print(f"Task already exists: {task_path}", file=sys.stderr)
+        return 2
+    task_path.write_text(content, encoding="utf-8")
+    set_active_task(repo, task_id)
+    print(f"Created {task_path}")
+    print(f"Active task set to {task_id}")
+    print("Edit this file, then run:")
+    print(f"  aw task prompt {task_id} --agent codex")
+    return 0
+
+
+def cmd_task_activate(args: argparse.Namespace) -> int:
+    repo = Path.cwd()
+    task_path = resolve_task(args.task, repo)
+    task_id = task_path.stem
+    set_active_task(repo, task_id)
+    print(f"Active task: {task_id}")
+    return 0
+
+
+def resolve_task(identifier: str, repo: Path) -> Path:
+    candidate = Path(identifier)
+    if candidate.exists():
+        return candidate.resolve()
+    if not identifier.endswith(".yaml"):
+        identifier = identifier + ".yaml"
+    candidate = repo / ".agent-workbench" / "tasks" / identifier
+    if candidate.exists():
+        return candidate.resolve()
+    raise FileNotFoundError(f"Could not find task: {identifier}")
+
+
+def read_optional(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
+def cmd_task_prompt(args: argparse.Namespace) -> int:
+    repo = Path.cwd()
+    task_path = resolve_task(args.task, repo)
+    task_id = task_path.stem
+    agent = args.agent
+    out_dir = repo / ".agent-workbench" / "context_packs"
+    ensure_dir(out_dir)
+    out_path = out_dir / f"{task_id}.{agent}.md"
+
+    task = read_optional(task_path)
+    modes = read_optional(repo / ".agent-workbench" / "modes.yaml")
+    project = read_optional(repo / ".agent-workbench" / "project.yaml")
+    context = read_optional(repo / "CONTEXT.md")
+    agents = read_optional(repo / "AGENTS.md")
+
+    invocation = {
+        "claude": "In Claude Code, you can also run `/grill-task` before implementation and `/audit-diff` after implementation.",
+        "codex": "In Codex, read AGENTS.md and use the matching skill from `.agents/skills` if available.",
+        "generic": "Use this prompt as the full task contract for the coding agent.",
+    }.get(agent, "Use this prompt as the full task contract for the coding agent.")
+
+    prompt = f"""# Agent Workbench Context Pack: {task_id}
+
+{invocation}
+
+## Non-negotiable operating rule
+
+Implement only the active task below. Preserve human cognitive ownership of the codebase. If the task contract conflicts with what you think is best, stop and explain rather than expanding scope silently.
+
+## Active task
+
+```yaml
+{task.strip()}
+```
+
+## Project profile
+
+```yaml
+{project.strip()}
+```
+
+## Mode rules
+
+```yaml
+{modes.strip()}
+```
+
+## Repo agent instructions
+
+```markdown
+{agents.strip()}
+```
+
+## Durable context / glossary
+
+```markdown
+{context.strip()}
+```
+
+## Required final response
+
+After making changes, respond with:
+
+1. Summary of behavior change
+2. Files changed
+3. Checks run and results
+4. Any task constraints violated
+5. Recommended follow-up pruning, if any
+
+If you need to add files, dependencies, frameworks, CLIs, broad abstractions, or change files outside `allowed_files`, stop first and ask for approval.
+"""
+    out_path.write_text(prompt, encoding="utf-8")
+    print(f"Wrote {out_path}")
+    print("Open or copy this file into your agent session.")
+    return 0
+
+
+def cmd_audit(args: argparse.Namespace) -> int:
+    repo = Path.cwd()
+    task_identifier = args.task or get_active_task(repo)
+    if not task_identifier:
+        print(
+            "No task given and no active task set. Pass a task id, or run "
+            "`aw task new` / `aw task activate <id>` first.",
+            file=sys.stderr,
+        )
+        return 2
+    task_path = resolve_task(task_identifier, repo)
+    task_id = task_path.stem
+    script = repo / ".agent-workbench" / "scripts" / "check_bloat.py"
+    if not script.exists():
+        print("Missing .agent-workbench/scripts/check_bloat.py. Run aw init first.", file=sys.stderr)
+        return 2
+    cmd = [sys.executable, str(script), "--task", str(task_path), "--format", "markdown", "--cwd", str(repo)]
+    result = subprocess.run(cmd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    audit_dir = repo / ".agent-workbench" / "audits"
+    ensure_dir(audit_dir)
+    audit_path = audit_dir / f"{task_id}.md"
+    head_check = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=repo, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    diff_args = ["git", "diff", "HEAD", "--stat"] if head_check.returncode == 0 else ["git", "diff", "--stat"]
+    diff_stat = subprocess.run(diff_args, cwd=repo, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    status = subprocess.run(["git", "status", "--short"], cwd=repo, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    body = f"""# Agent Workbench Audit: {task_id}
+
+## Git status
+
+```text
+{status.stdout.strip()}
+```
+
+## Diff stat
+
+```text
+{diff_stat.stdout.strip()}
+```
+
+## Deterministic bloat check
+
+{result.stdout.strip()}
+
+## Suggested next step
+
+- If there are hard violations, run `/audit-diff` in Claude Code or ask Codex to audit this report and produce a corrective prompt.
+- If there are no hard violations, review the diff manually and run the required task checks.
+"""
+    audit_path.write_text(body, encoding="utf-8")
+    print(f"Wrote {audit_path}")
+    print(result.stdout)
+    if result.returncode not in (0, 1):
+        print(result.stderr, file=sys.stderr)
+        return 2
+    # Propagate hard violations so `aw audit` can gate a commit/CI by exit status.
+    return 1 if result.returncode == 1 else 0
+
+
+def cmd_install_skills(args: argparse.Namespace) -> int:
+    if args.scope == "user":
+        targets = [Path.home() / ".claude" / "skills", Path.home() / ".agents" / "skills"]
+    else:
+        repo = Path.cwd()
+        targets = [repo / ".claude" / "skills", repo / ".agents" / "skills"]
+    for target in targets:
+        ensure_dir(target)
+        for skill_dir in SKILLS.iterdir():
+            if skill_dir.is_dir():
+                copy_tree(skill_dir, target / skill_dir.name, force=args.force)
+                print(f"Installed {skill_dir.name} -> {target / skill_dir.name}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="aw", description="Agent Workbench CLI")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("doctor", help="Show installation/debug info")
+    p.set_defaults(func=cmd_doctor)
+
+    p = sub.add_parser("link", help="Symlink this aw script into ~/.local/bin")
+    p.set_defaults(func=cmd_link)
+
+    p = sub.add_parser("init", help="Initialize Agent Workbench files in the current repo")
+    p.add_argument("--kind", default="data-science", choices=["data-science", "web-app", "library", "mixed"])
+    p.add_argument("--force", action="store_true", help="Overwrite existing AW files")
+    p.set_defaults(func=cmd_init)
+
+    p = sub.add_parser("install-skills", help="Install AW skills globally or into this repo")
+    p.add_argument("--scope", choices=["user", "repo"], default="repo")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(func=cmd_install_skills)
+
+    task = sub.add_parser("task", help="Task commands")
+    task_sub = task.add_subparsers(dest="task_command", required=True)
+
+    p = task_sub.add_parser("new", help="Create a task YAML file")
+    p.add_argument("--mode", choices=["research-script", "production", "prototype", "comprehension"], default="research-script")
+    p.add_argument("--title", required=True)
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(func=cmd_task_new)
+
+    p = task_sub.add_parser("prompt", help="Generate a context pack for an agent")
+    p.add_argument("task")
+    p.add_argument("--agent", choices=["codex", "claude", "generic"], default="generic")
+    p.set_defaults(func=cmd_task_prompt)
+
+    p = task_sub.add_parser("activate", help="Set the active task used by `aw audit` and the auto-audit hook")
+    p.add_argument("task")
+    p.set_defaults(func=cmd_task_activate)
+
+    p = sub.add_parser("audit", help="Audit current git diff against a task (defaults to the active task)")
+    p.add_argument("task", nargs="?", help="Task id; omit to use the active task")
+    p.set_defaults(func=cmd_audit)
+
+    args = parser.parse_args(argv)
+    try:
+        return args.func(args)
+    except FileNotFoundError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

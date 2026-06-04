@@ -1,0 +1,37 @@
+id: __ID__
+title: __TITLE__
+mode: comprehension
+status: draft
+created: __DATE__
+
+goal: >
+  TODO: name the repo (or subsystem) to understand and what you want to be able to do
+  afterwards (e.g. "extend the optimizer", "review for risk", "reuse this pattern").
+
+scope: >
+  TODO: whole repo, or a specific feature/module/entry point.
+
+allowed_files: []          # comprehension mode forbids source edits; outputs go to maps/reports
+
+forbidden:
+  - source code edits
+  - formatting changes
+  - dependency installation
+
+required_outputs:
+  - read-this-first list (files in the order a human should read them)
+  - entry points
+  - data/control flow for the scoped area
+  - core concepts and glossary terms
+  - risk map (areas dangerous to change)
+  - open questions for the human
+
+stop_conditions:
+  - understanding requires running code that would modify state
+  - the scope is too broad to map accurately in one pass
+  - a claim cannot be verified from the code and must be confirmed by the human
+
+expected_final_response:
+  - where the written map/explanation was saved
+  - a short learning path
+  - 3-5 questions that test whether the reader understood the system

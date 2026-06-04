@@ -1,6 +1,9 @@
 # Agent Workbench Starter
 
-Agent Workbench (`aw`) is a tiny repo-local control layer for working with coding agents without losing ownership of the codebase.
+Agent Workbench (`aw`) is a tiny repo-local control layer for working with coding agents without losing ownership of the codebase. It is inspired by the issues I've had with unnecessary codebase bloat in agent-based workflows, and is designed to keep codebases clean and help the human retain control around the development of the codebase and context around what the codebase does and how it is implemented. This is designed to enhance my own productivity for my personal use - it is not a commercial app. I borrowed heavily from Matt Pocock and Keith Alperin/Helium Foot's setups found at
+* https://github.com/mattpocock/skills/tree/main
+* https://github.com/mattpocock/skills/blob/main/skills/productivity/grill-me/SKILL.md
+* https://github.com/heliumfoot/ripley
 
 It creates:
 

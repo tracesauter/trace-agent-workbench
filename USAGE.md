@@ -11,6 +11,11 @@ There are two distinct things in this project, and it helps to keep them separat
   that run **inside a Claude Code or Codex session**, not in your terminal. `aw` only
   *deploys* them; it never runs them. See [Skills](#skills--how-to-invoke-them) below.
 
+This agent workbench is inspired by the issues I've had with unnecessary codebase bloat in agent-based workflows, and is designed to keep codebases clean and help the human retain control around the development of the codebase and context around what the codebase does and how it is implemented. This is designed to enhance my own productivity for my personal use - it is not a commercial app. I borrowed heavily from Matt Pocock and Keith Alperin/Helium Foot's setups found at
+* https://github.com/mattpocock/skills/tree/main
+* https://github.com/mattpocock/skills/blob/main/skills/productivity/grill-me/SKILL.md
+* https://github.com/heliumfoot/ripley
+
 ---
 
 ## 1. Get `aw` on your PATH
